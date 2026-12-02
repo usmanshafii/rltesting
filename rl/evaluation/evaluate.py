@@ -21,7 +21,7 @@ Leak test (plan, "Checks"): on never-confirmable drones the confirmation rate mu
 false-confirmation rate predicts; pass when the 95 % intervals overlap. The prediction is the chance of at least one
 false confirmation anywhere in the sector while the drone is in it, 1 - exp(-lambda * steps in sector), with lambda
 the false confirmations per step of the drone-free episodes: an upper bound, since a chance confirmation also has to
-land in the drone's cell to count as correct. Intervals: Clopper-Pearson for the rate, exact Poisson for lambda.
+land in the drone's cell to count as correct. Intervals: Clopper-Pearson for the rate, exact Poisson for lambda. It applies to student-band actors only.
 
 Threshold sweep: five thresholds (frozen.yaml evaluation.thresholds_sweep) spaced geometrically from A/2 to 2A
 (grade C), each a full rerun of the same episodes, giving the detection-versus-false-confirmation curve.
@@ -171,7 +171,10 @@ def evaluate(policy, episodes: list, threshold_A: float | None = None, *, sweep:
     rows = run_at(A)
     out = dict(meta=meta, rows=rows, metrics=_summary(rows),
                by_class={c: _summary([r for r in rows if r["obs_class"] == c]) for c in CLASSES},
-               leak_test=leak_test(rows), sweep=None)
+               leak_test=leak_test(rows) if bands == "student" else dict(
+                   status="n/a", detail="the gate is defined on the student's bands; a four-band actor confirms on "
+                                        "its own evidence, so it may confirm drones the student never could"),
+               sweep=None)
     if sweep:
         out["sweep"] = []
         for a in sweep_thresholds(A):

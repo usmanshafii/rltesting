@@ -87,7 +87,7 @@
   },
   "frozen": {
    "path": "rl/config/frozen.yaml",
-   "sha256": "7f860ded82234f227808d7f1394168c2b7607bff367adf5f844896b0890ab87d",
+   "sha256": "00a0a2370794dd0cc617890baa10c1734ceddf63f3f07dc2abdf64f48cd58189",
    "hash_convention": "SHA-256, CRLF normalized to LF"
   },
   "dwell": {

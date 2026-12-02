@@ -50,7 +50,7 @@ confirmation:
   threshold_A: 100.0            # C: M1-09 (2026-12-02), raster scan's false confirmations 1.08/h (39 in 36.2 drone-free h, seeds 70000-72399); 90 -> 1.60/h, 110 -> 0.86/h
   pd_nominal: 0.2                # P: the design detection probability inside the log-likelihood ratio
   spread_rho: 0.5                # C: share of a cell's evidence passed to its neighbours each step (motion model)
-  confirmable_K_steps: 10        # C: plan, a drone is confirmable if 10 steps of dwell could reach A
+  confirmable_K_steps: 100       # C: M1-09 (2026-12-02), scaled with A (10 -> 100) to keep A / K = 1 LLR per step; with K = 10 at A = 100 raster confirmed 45 % of 'never confirmable' drones and the leak test failed
   raster_false_per_hour_target: 1.0   # C: plan
 
 reward:

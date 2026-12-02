@@ -7,8 +7,8 @@ along the next, and so on. It holds each pointing for `dwell` steps and slews on
 last pointing it runs the serpentine backwards, so the cycle never makes a long empty slew. The pointing is read from
 the actor's own coverage map (rl/baselines/pointing.py), never from the environment's state.
 
-Defaults (grade C): zoom 1 (15 deg) and dwell K = 10 steps (2 s, frozen.yaml confirmation.confirmable_K_steps, the
-plan's own dwell for "confirmable"). Chosen on seeds 50,000-50,099, which no check uses, with the calibrated sensor
+Defaults (grade C): zoom 1 (15 deg) and dwell 10 steps (2 s, the plan's original dwell K for "confirmable"; a literal, so
+retuning K does not change the baseline). Chosen on seeds 50,000-50,099, which no check uses, with the calibrated sensor
 model and A = 10 on 2026-12-02: drones confirmed at zoom 0 / 1 / 2 with dwell 1, 3, 10, 25 steps were 0.80-0.82,
 0.87-0.89 and 0.59-0.89 of 76 (one standard error about 0.04), so zoom 1 is the best field and dwell barely matters
 there. False confirmations were 141-151, 707-772 and 831-998 in the 100 episodes: zoom 0 is the quieter scan, which
@@ -26,7 +26,7 @@ from rl import contracts as C
 from rl.baselines.pointing import PointingTracker, coverage_of
 
 DEFAULT_ZOOM = 1                                        # C: see the module docstring
-DEFAULT_DWELL = int(C.FROZEN["confirmation"]["confirmable_K_steps"])
+DEFAULT_DWELL = 10                                      # C: see the module docstring (2 s)
 
 
 def _cover_1d(covers: list[np.ndarray]) -> list[int]:

@@ -84,9 +84,41 @@ def test_random_policy_is_seeded_per_episode():
     assert [a({}) for _ in range(20)] == [b({}) for _ in range(20)]
 
 
-@pytest.mark.skip(reason="pending M4-03: Bayes looks at the highest posterior (rl/baselines/bayes_search.py)")
-def test_bayes_search():
-    ...
+@pytest.mark.parametrize("bands", ["student", "four"])
+def test_bayes_search_looks_at_the_highest_posterior_cell(bands):
+    from rl.baselines.bayes_search import BayesSearchPolicy
+    from rl.env.sky_env import slew_toward
+    env = SkyEnv(actor_bands=bands, compute_privileged=False)
+    pol = BayesSearchPolicy(bands=bands)
+    checked = 0
+    for spec in episode_set("bayes", list(range(400, 404))):
+        obs, _ = env.reset(options={"episode_spec": spec})
+        done = False
+        while not done:
+            a = pol(obs)
+            post = obs["evidence"].astype(float) + np.log(obs["since_look"].astype(float)
+                                                          + 1.0 / C.FROZEN["observation"]["since_look_cap_steps"])
+            assert post[pol.target] >= post.max() - 1e-9               # the target is a highest-posterior cell
+            if pol.tracker.pointing is not None and env.zoom == pol.zoom:
+                assert pol.tracker.pointing == env.pointing
+                assert a == slew_toward(env.pointing, pol.target)      # and the head goes straight there
+                checked += 1
+            obs, _, te, tr, _ = env.step(a)
+            done = te or tr
+    assert checked > 100
+
+
+def test_bayes_search_goes_to_planted_evidence():
+    from rl.baselines.bayes_search import best_cell
+    obs = {"evidence": np.zeros(C.GRID_SHAPE, np.float32), "since_look": np.ones(C.GRID_SHAPE, np.float32)}
+    obs["evidence"][2, 9] = 3.0
+    assert best_cell(obs, (0, 0)) == (2, 9)
+    obs["evidence"][2, 9] = 0.0
+    obs["since_look"][:] = 0.0
+    obs["since_look"][0, 3] = 0.5
+    assert best_cell(obs, (1, 1)) == (0, 3)
+    obs["since_look"][:] = 1.0                                       # a tie: nearest to the pointing wins
+    assert best_cell(obs, (1, 7)) == (1, 7)
 
 
 # ============================================================================ M4-04 evaluation and bootstrap

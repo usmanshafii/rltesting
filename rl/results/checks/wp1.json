@@ -1,10 +1,10 @@
 {
  "meta": {
   "name": "wp1",
-  "when": "2026-12-02 11:20",
+  "when": "2026-12-02 11:26",
   "env_version": "sky-env-0.1-stub-sensor",
   "interface_version": "interface-v0-draft",
-  "frozen_sha256": "7f860ded82234f227808d7f1394168c2b7607bff367adf5f844896b0890ab87d",
+  "frozen_sha256": "00a0a2370794dd0cc617890baa10c1734ceddf63f3f07dc2abdf64f48cd58189",
   "python": "3.11.18",
   "machine": "x86_64",
   "cores": 4
@@ -30,9 +30,9 @@
   {
    "check": "M1-07 oracle confirms >= 95% of confirmable drones",
    "status": "PASS",
-   "detail": "1.000 of 55 confirmable drones",
-   "value": 1.0,
-   "n": 55
+   "detail": "0.982 of 114 confirmable drones",
+   "value": 0.9824561403508771,
+   "n": 114
   },
   {
    "check": "M1-07 random < oracle (drones confirmed)",
@@ -50,8 +50,8 @@
   {
    "check": "M1-07 >= 2000 steps per second per core",
    "status": "PASS",
-   "detail": "6838 steps/s on this laptop (a busy laptop measures low: rerun when idle)",
-   "value": 6838.067599459719
+   "detail": "5675 steps/s on this laptop (a busy laptop measures low: rerun when idle)",
+   "value": 5675.085795294039
   }
  ]
 }
