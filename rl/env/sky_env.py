@@ -71,12 +71,31 @@ class DroneNow:
     cell: tuple[int, int] | None = None
 
 
+def _survey_tiles(tables, band: str) -> list:
+    """Pointings at the widest zoom that together cover every cell, each with the cells assigned to it (greedy
+    set cover, ties to the lowest row and column)."""
+    left = np.ones(C.GRID_SHAPE, dtype=bool)
+    tiles = []
+    while left.any():
+        best, best_new = None, None
+        for r in range(C.GRID.n_el):
+            for c in range(C.GRID.n_az):
+                new = tables[band][0][r][c][0] & left
+                if best_new is None or new.sum() > best_new.sum():
+                    best, best_new = (r, c), new
+        if best_new.sum() == 0:
+            raise RuntimeError(f"{band}: some cells cannot be covered")
+        tiles.append((best, best_new))
+        left &= ~best_new
+    return tiles
+
+
 class SkyEnv(gym.Env):
     metadata = {"render_modes": []}
 
     def __init__(self, actor_bands: str = "student", condition: str = "train", sensor_model=None,
                  learned_declaration: bool = False, threshold_A: float | None = None,
-                 compute_privileged: bool = True):
+                 compute_privileged: bool = True, privileged_view: str = "head"):
         """compute_privileged=False skips the privileged cameras (their maps in `info` stay at 0): faster for arms
         and baselines that never read them. It cannot change what the actor sees (separate random streams)."""
         if actor_bands not in C.BAND_SETS:
@@ -98,6 +117,16 @@ class SkyEnv(gym.Env):
         self.clip = float(F["observation"]["evidence_clip_times_A"]) * self.A
         self._tables = geo.coverage_tables()
         self.compute_privileged = bool(compute_privileged)
+        # Where the training-only cameras look. "head": on the pan-tilt head with the student's cameras, so they see
+        # only the frame the policy points at (the default, as before). "survey": training-range instrumentation,
+        # fixed cameras of the same two types tiling the whole sector at their widest field every step (grade C,
+        # a design option of 2026-12-02 so that a privileged teacher can know where to look; the student's cameras,
+        # its observation and the confirmation are unchanged).
+        if privileged_view not in ("head", "survey"):
+            raise ValueError("privileged_view must be 'head' or 'survey'")
+        self.privileged_view = privileged_view
+        self._survey = {b: _survey_tiles(self._tables, b) for b in C.PRIVILEGED_EVIDENCE_BANDS} \
+            if privileged_view == "survey" else {}
         self._sim_bands = tuple(dict.fromkeys(self._bands_actor + (C.PRIVILEGED_EVIDENCE_BANDS
                                                                    if self.compute_privileged else ())))
         sh = C.observation_shapes()
@@ -178,7 +207,7 @@ class SkyEnv(gym.Env):
         inc_actor = np.zeros(C.GRID_SHAPE)
         cov_actor = np.zeros(C.GRID_SHAPE, dtype=bool)
         for b in self._sim_bands:
-            inc, cov = self._sense(b)
+            inc, cov = self._sense_survey(b) if b in self._survey else self._sense(b)
             if b in self._bands_actor:
                 inc_actor += inc
                 cov_actor |= cov
@@ -247,6 +276,22 @@ class SkyEnv(gym.Env):
             return np.zeros(C.GRID_SHAPE), cov
         return k * coef[0] + (self.n_frames - k) * coef[1], cov
 
+    def _sense_survey(self, band: str) -> tuple[np.ndarray, np.ndarray]:
+        """One step of a privileged band's fixed survey cameras: each tile (a pointing at the widest zoom) reports
+        only on the cells assigned to it, so every cell is sensed exactly once per step."""
+        head = (self.pointing, self.zoom)
+        inc = np.zeros(C.GRID_SHAPE)
+        cov = np.zeros(C.GRID_SHAPE, dtype=bool)
+        try:
+            for pointing, cells in self._survey[band]:
+                self.pointing, self.zoom = pointing, 0
+                i, c = self._sense(band)
+                inc += np.where(cells, i, 0.0)
+                cov |= c & cells
+        finally:
+            self.pointing, self.zoom = head
+        return inc, cov
+
     def _pd(self, band: str, hfov: float) -> float:
         """The drone's per-frame detection probability in `band` at field `hfov`, this step (asked once per step)."""
         key = (band, hfov)
@@ -311,8 +356,11 @@ class SkyEnv(gym.Env):
         d = self.drone
         priv = {f"evidence_{b}": np.minimum(m.L, self.clip).astype(np.float32) for b, m in self.priv_maps.items()}
         for b in C.PRIVILEGED_BANDS:
-            priv[f"coverage_{b}"] = self._tables[b][self.zoom][self.pointing[0]][self.pointing[1]][0].astype(
-                np.float32)
+            if b in self._survey:
+                priv[f"coverage_{b}"] = np.ones(C.GRID_SHAPE, dtype=np.float32)
+            else:
+                priv[f"coverage_{b}"] = self._tables[b][self.zoom][self.pointing[0]][self.pointing[1]][0].astype(
+                    np.float32)
         return {
             "truth": dict(drone_present=bool(self.episode.drone_present), drone_in_sector=bool(d.in_sector),
                           drone_cell=d.cell if d.cell is not None else (-1, -1),
