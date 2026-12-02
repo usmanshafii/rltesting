@@ -11,6 +11,9 @@ import csv
 import os
 
 import numpy as np
+
+# np.trapz was removed in numpy 2 (renamed np.trapezoid in 2.0); same trapezoid rule in both.
+_trapz = getattr(np, "trapezoid", None) or np.trapz
 import pytest
 
 from thermal import gas_bands as gb
@@ -103,12 +106,12 @@ def test_co2_43um_k_against_table_a2_29(T):
     v = np.array([_num(r[f"k_{T}K_per_cm_atm_STP"]) for r in A229])
     m = np.array([gb._co2_scalar(float(x), float(T))[0] for x in w])
     band = np.isfinite(v) & (w >= 2200)
-    assert np.trapz(m[band], w[band]) == pytest.approx(np.trapz(v[band], w[band]), rel=0.006)
+    assert _trapz(m[band], w[band]) == pytest.approx(_trapz(v[band], w[band]), rel=0.006)
     core = np.isfinite(v) & (v >= 0.1 * np.nanmax(v))
     r = m[core] / v[core]
     assert np.sqrt(np.mean((r - 1.0) ** 2)) < 0.10 and 0.8 < r.min() and r.max() < 1.3
     # the unscaled RADCAL model sits 300/273 above the print at every temperature
-    assert np.trapz(m[band], w[band]) / gb.SP3080_SCALE_43 / np.trapz(v[band], w[band]) == pytest.approx(300 / 273, rel=0.006)
+    assert _trapz(m[band], w[band]) / gb.SP3080_SCALE_43 / _trapz(v[band], w[band]) == pytest.approx(300 / 273, rel=0.006)
     # interpolated grid used by the renderer = the direct evaluation
     k_grid = gb.co2_params(w[band], float(T), 0.07)[0]
     assert np.allclose(k_grid, m[band], rtol=0.02, atol=1e-3 * np.nanmax(v))

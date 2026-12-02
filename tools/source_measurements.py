@@ -24,6 +24,9 @@ import math
 import os
 
 import numpy as np
+
+# np.trapz was removed in numpy 2 (renamed np.trapezoid in 2.0); same trapezoid rule in both.
+_trapz = getattr(np, "trapezoid", None) or np.trapz
 from PIL import Image
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
@@ -231,7 +234,7 @@ def _band_integral(lam, e, lo, hi):
     """Trapezoid integral over [lo, hi] nm on log-log interpolation (the E490 table steps 1 um above 10 um, where
     the spectrum falls as a power law)."""
     g = np.linspace(lo, hi, int(hi - lo) + 1)
-    return float(np.trapz(np.exp(np.interp(np.log(g), np.log(lam), np.log(np.maximum(e, 1e-300)))), g))
+    return float(_trapz(np.exp(np.interp(np.log(g), np.log(lam), np.log(np.maximum(e, 1e-300)))), g))
 
 
 def e490_model_grid() -> list[dict]:
@@ -257,11 +260,11 @@ def astm_spectra() -> list[dict]:
     g173 = _spectrum("ASTM_G173-03_from_NREL_workbook.csv")
     e490 = _spectrum("ASTM_E490_AM0_from_NREL_workbook.csv")
     rows = [dict(band="g173_total", lo_nm=280, hi_nm=4000,
-                 **{k: round(float(np.trapz(g173[:, j], g173[:, 0])), 2)
+                 **{k: round(float(_trapz(g173[:, j], g173[:, 0])), 2)
                     for j, k in ((1, "g173_extraterrestrial"), (2, "g173_global_tilt"), (3, "g173_direct"))},
                  e490_am0=""),
             dict(band="e490_total", lo_nm=119.5, hi_nm=1e6, g173_extraterrestrial="", g173_global_tilt="",
-                 g173_direct="", e490_am0=round(float(np.trapz(e490[:, 1], e490[:, 0])), 2))]
+                 g173_direct="", e490_am0=round(float(_trapz(e490[:, 1], e490[:, 0])), 2))]
     for name, (lo, hi) in ASTM_BANDS_NM.items():
         r = dict(band=name, lo_nm=lo, hi_nm=hi)
         for j, k in ((1, "g173_extraterrestrial"), (2, "g173_global_tilt"), (3, "g173_direct")):

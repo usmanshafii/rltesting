@@ -53,7 +53,7 @@
   },
   "cameras_method": {
    "path": "render/cameras.py",
-   "sha256": "dcf2feceed51ca5eaf7f254f5451a8b07fdebfdfc45c128a95dd3f18cb009cac",
+   "sha256": "2bc02ba3d8fb02abc455764abaf48b9cdb59903648deccc2bf8cdad171c69868",
    "hash_convention": "SHA-256, CRLF normalized to LF"
   },
   "overlay": {
@@ -3394,8 +3394,8 @@
   "fit_dprime.py": "458e5939e07c315d4800236f8c885ec0cce25ba883c93e3358caf41857036865",
   "join_specs.py": "fd09fd86a161367f3d0fa5680d2297a81034764b4c20c9da1f456466a8fd1d75",
   "pixels.py": "31afa611e404b00bb84ff4a8dd748f197e4bcae0ffac753e245502baeeee9ad0",
-  "score_model.py": "bf890d0905e78e4d678a8c9f30d0cf016d5c6751d399ac6f027b38e0670a1751",
-  "sensor_model.py": "258ab1c1fb3a1e5dfc101d72cdeeb3b9ef2909622af954ecf7711bc375a24748",
+  "score_model.py": "9225e8533ef06a4435447aeb2d01a53821a10edee67e9e11b1afe1658bda8561",
+  "sensor_model.py": "8a2d52da32260dba9f3a518b4fd51c209ba31a9802d5d107eb9655f72fd38583",
   "validate.py": "86aeaf8980daafac9e39a7481e5efca682cc660b8e858739936615d189c7d4df",
   "__init__.py": "dc7c9055b21bb748357411549463914ea0cf5a7f162e36d2eaac100cd77daa41"
  },

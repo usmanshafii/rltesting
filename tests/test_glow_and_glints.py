@@ -7,6 +7,9 @@ import math
 import os
 
 import numpy as np
+
+# np.trapz was removed in numpy 2 (renamed np.trapezoid in 2.0); same trapezoid rule in both.
+_trapz = getattr(np, "trapezoid", None) or np.trapz
 import pytest
 
 from render import sampling, signatures as sg
@@ -53,7 +56,7 @@ def test_glow_calibration_from_the_sun():
         toa = np.array([_band(T_SUN, (l - 2.5e-4, l + 2.5e-4), 5) / 5e-4 for l in lam]) * OMEGA_SUN
         tau_r = 0.008569 * lam ** -4 * (1 + 0.0113 * lam ** -2 + 0.00013 * lam ** -4)
         tau_a = 0.084 * (lam / 0.5) ** -1.3
-        direct = float(np.trapz(toa * np.exp(-1.5 * (tau_r + tau_a)), lam))
+        direct = float(_trapz(toa * np.exp(-1.5 * (tau_r + tau_a)), lam))
         assert direct == pytest.approx(he["inband_solar_irradiance"][c], rel=0.10), c
     assert he["nishita_sun_units"] == SIG["swir"]["hot_emission"]["nishita_sun_units"]   # one render-unit scale
     assert SIG["swir"]["hot_emission"]["inband_solar_irradiance"] == pytest.approx(
@@ -100,7 +103,7 @@ def test_glint_lobe_conserves_the_reflected_flux_and_mirrors_the_sun():
     eps = 0.1
     th = np.linspace(0.0, 10 * math.sqrt(p["sigma2_rad2"]), 4000)       # angle from the mirror direction
     L = np.array([sg.glint_radiance(eps, p, math.cos(t)) for t in th])
-    flux = float(np.trapz(L * 2 * math.pi * np.sin(th), th))             # integral over solid angle
+    flux = float(_trapz(L * 2 * math.pi * np.sin(th), th))             # integral over solid angle
     assert flux == pytest.approx((1 - eps) * 0.6 * p["irradiance_w_m2"], rel=0.01)
     m = _glint(lobe=1e-6, fs=1.0)                                         # a perfect mirror returns the sun itself
     sun_radiance = m["irradiance_w_m2"] / OMEGA_SUN
