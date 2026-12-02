@@ -45,6 +45,8 @@ from rl.agents.inputs import (
     privileged_from_info,
 )
 from rl.agents.ppo import ACTOR_INPUTS, actor_input
+from rl.agents.scripted_teacher import SCRIPTED, choose_target, is_scripted, target_index
+from rl.agents.scripted_teacher import log_probs as st_log_probs
 
 SEED_STRIDE_RUN = 1_000_000
 SEED_STRIDE_ENV = 50_000
@@ -416,8 +418,14 @@ def train_vec(cfg: VecPPOConfig) -> Dict[str, Any]:
     a_lay, c_lay = actor_layout(cfg.actor_inputs), critic_layout(cfg.critic_variant)
     assert sum(n for _, n in a_lay) == ax.shape[1] and sum(n for _, n in c_lay) == cx.shape[1], "input layout mismatch"
     model = ScaledActorCritic(a_lay, c_lay, A, n_decisions(cfg.action_space), cfg.hidden_dim, cfg.arch)
-    teacher = t_cfg = None
-    if cfg.teacher_path is not None:
+    teacher = t_cfg = scripted = None
+    if is_scripted(cfg.teacher_path):                     # a scripted search teacher (rl/agents/scripted_teacher.py)
+        if cfg.teacher_path not in SCRIPTED:
+            raise ValueError(f"scripted teachers: {tuple(SCRIPTED)}")
+        if cfg.action_space != "target" or cfg.actor_inputs != "student":
+            raise ValueError("a scripted teacher guides a student actor with look-target actions")
+        teacher, scripted = "scripted", SCRIPTED[cfg.teacher_path]
+    elif cfg.teacher_path is not None:
         teacher, t_cfg = load(cfg.teacher_path)
         teacher.eval()
         if t_cfg.action_space != cfg.action_space or t_cfg.action_repeat != cfg.action_repeat:
@@ -444,13 +452,19 @@ def train_vec(cfg: VecPPOConfig) -> Dict[str, Any]:
     def teacher_batch() -> tuple[torch.Tensor, torch.Tensor]:
         """(teacher log-probabilities, o) for the current observations of every environment."""
         xs, os_ = [], []
-        for o, i in zip(obs, infos):
+        for e_, (o, i) in enumerate(zip(obs, infos)):
             p = privileged_from_info(i)
-            xs.append(actor_input(t_cfg.actor_inputs, actor_obs(o), p))
+            if scripted is not None:                     # raw maps: Filter 1 only (the MWIR key is the shared one)
+                cell, z = choose_target(o, p, ctrls[e_].tracker.pointing, scripted, A)
+                xs.append(st_log_probs(target_index(cell, z), scripted)[None])
+            else:
+                xs.append(actor_input(t_cfg.actor_inputs, actor_obs(o), p))
             o_ = float(p[CONFIRMABLE_KEY][0])
             if cfg.kl_mask_free:                                 # truth_vec flags: drone_present, in_sector, o
                 o_ = max(o_, 1.0 - float(p[TRUTH_VEC_KEY][-3]))
             os_.append(o_)
+        if scripted is not None:
+            return torch.cat(xs), torch.as_tensor(os_, dtype=torch.float32)
         with torch.no_grad():
             lp = torch.log_softmax(teacher.actor(torch.cat(xs)), dim=-1)
         return lp, torch.as_tensor(os_, dtype=torch.float32)

@@ -93,3 +93,24 @@ def test_drone_free_mask_student_with_filter1_teacher_trains(tmp_path):
     out = train_vec(VecPPOConfig(total_timesteps=2 * 2 * 32 * 5, teacher_path=t, kl_mask_free=True,
                                  advisor_alpha=1.0, **SMALL))
     assert out["global_step"] > 0
+
+
+def test_scripted_teachers_choose_targets_and_guide_a_student():
+    from rl.agents.ppo_vec import VecPPOConfig, decode_target, train_vec
+    from rl.agents.scripted_teacher import SCRIPTED, choose_target, log_probs, target_index
+    A = 100.0
+    obs = {"evidence": np.zeros(C.GRID_SHAPE), "since_look": np.zeros(C.GRID_SHAPE)}
+    priv = {k: np.zeros(C.GRID_SHAPE) for k in C.PRIVILEGED_KEYS}
+    priv["evidence_mwir_shared"][1, 2] = 80.0               # privileged cameras see a drone in cell (1, 2)
+    obs["evidence"][1, 2] = 5.0                              # the student's evidence there is weak
+    cell, z = choose_target(obs, priv, None, SCRIPTED["script:privsearch"], A)
+    assert cell == (1, 2) and z == C.N_ZOOM - 1           # it goes there at the narrowest field
+    cell_b, z_b = choose_target(obs, priv, None, SCRIPTED["script:blindsearch"], A)
+    assert cell_b == (1, 2) and z_b == 0                   # the blind twin sees only weak evidence: stays wide
+    idx = target_index(cell, z)
+    assert decode_target(idx) == (cell, z)
+    lp = log_probs(idx, SCRIPTED["script:privsearch"])
+    assert torch.isclose(lp.exp().sum(), torch.tensor(1.0)) and int(lp.argmax()) == idx
+    out = train_vec(VecPPOConfig(total_timesteps=2 * 2 * 32 * 5, teacher_path="script:privsearch",
+                                 kl_mask_free=True, **SMALL))
+    assert out["global_step"] > 0
