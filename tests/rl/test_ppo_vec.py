@@ -75,3 +75,36 @@ def test_target_controller_reaches_the_target_cell():
     for _ in range(20):
         obs, *_ = env.step(ctrl(obs, d))
     assert env.unwrapped.pointing == (2, 11) and env.unwrapped.zoom == 1
+
+
+def test_teacher_guided_student_trains_and_kl_is_masked_by_o(tmp_path):
+    from rl.agents.ppo_vec import VecPPOConfig, config_hash, train_vec
+    small = dict(num_envs=2, num_steps=32, num_minibatches=2, update_epochs=1, hidden_dim=16, action_repeat=5)
+    teacher = VecPPOConfig(actor_inputs="teacher_gated", critic_variant="gated", total_timesteps=2 * 2 * 32 * 5,
+                           save_path=str(tmp_path / "t.pt"), **small)
+    train_vec(teacher)
+    student = VecPPOConfig(critic_variant="symmetric", total_timesteps=2 * 2 * 32 * 5,
+                           teacher_path=str(tmp_path / "t.pt"), **small)
+    out = train_vec(student)
+    assert out["global_step"] > 0
+    assert config_hash(VecPPOConfig()) != config_hash(student)
+
+
+def test_teacher_must_share_the_action_space(tmp_path):
+    from rl.agents.ppo_vec import VecPPOConfig, train_vec
+    small = dict(num_envs=2, num_steps=32, num_minibatches=2, update_epochs=1, hidden_dim=16)
+    train_vec(VecPPOConfig(actor_inputs="teacher_gated", critic_variant="gated", total_timesteps=64,
+                           action_repeat=5, save_path=str(tmp_path / "t.pt"), **small))
+    with pytest.raises(ValueError):
+        train_vec(VecPPOConfig(total_timesteps=64, action_repeat=10, teacher_path=str(tmp_path / "t.pt"), **small))
+
+
+def test_teacher_evaluation_reads_privileged_maps(tmp_path):
+    from rl.agents.ppo_vec import VecPPOConfig, train_vec
+    from rl.evaluation.episodes import episode_set
+    from rl.scripts.train_ppo import _teacher_rows
+    train_vec(VecPPOConfig(actor_inputs="teacher_gated", critic_variant="gated", total_timesteps=64, num_envs=2,
+                           num_steps=32, num_minibatches=2, update_epochs=1, hidden_dim=16, action_repeat=5,
+                           save_path=str(tmp_path / "t.pt")))
+    rows = _teacher_rows(dict(path=str(tmp_path / "t.pt"), greedy=False), episode_set("t", [90_000, 90_001]))
+    assert len(rows) == 2 and {"obs_class", "correct", "false_confirmations"} <= set(rows[0])

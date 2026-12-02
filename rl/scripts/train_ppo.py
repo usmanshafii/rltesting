@@ -63,10 +63,60 @@ def _eval_chunk(args):
     elif kind == "raster":
         from rl.baselines.raster import RasterPolicy
         pol = RasterPolicy()
+    elif kind == "teacher":
+        return _teacher_rows(payload, specs)
     else:
         from rl.baselines.bayes_search import BayesSearchPolicy
         pol = BayesSearchPolicy(bands=payload["bands"])
     return evaluate(pol, specs, seed=payload.get("seed"))["rows"]
+
+
+def _teacher_rows(payload: dict, specs: list) -> list:
+    """A privileged teacher reads info["privileged"], which the evaluation runner never passes to a policy, so it
+    has its own loop: the same environment (student bands, so it confirms on the student's evidence) with the
+    privileged cameras on, the same per-episode rows as rl.evaluation.evaluate (observability class included)."""
+    import torch
+    from rl.agents.inputs import actor_obs, privileged_from_info
+    from rl.agents.ppo import actor_input
+    from rl.agents.ppo_vec import Controller, load
+    from rl.env import SkyEnv
+    model, cfg = load(payload["path"])
+    env = SkyEnv(compute_privileged=True)
+    ctrl = Controller(cfg.action_space)
+    rows = []
+    for spec in specs:
+        gen = torch.Generator().manual_seed(cfg.seed * 1_000_003 + int(spec.seed))
+        obs, info = env.reset(options={"episode_spec": spec})
+        ctrl.reset()
+        held, left, done = 0, 0, False
+        ret, steps, in_sector, false_n, at_once, rng_conf = 0.0, 0, 0, 0, False, None
+        while not done:
+            if left == 0:
+                x = actor_input(cfg.actor_inputs, actor_obs(obs), privileged_from_info(info))
+                with torch.no_grad():
+                    logits = model.actor(x)
+                held = (int(torch.argmax(logits).item()) if payload["greedy"] else
+                        int(torch.multinomial(torch.softmax(logits, -1), 1, generator=gen).item()))
+                left = cfg.action_repeat
+            left -= 1
+            obs, r, te, tr, info = env.step(ctrl(obs, held))
+            ret += r
+            steps += 1
+            false_n += int(info["events"]["false_confirmation"])
+            if info["truth"]["drone_in_sector"]:
+                in_sector += 1
+                at_once = at_once or env._best_zoom(env.drone)[1] >= env.A
+            if info["events"]["correct"]:
+                rng_conf = float(info["truth"]["range_m"])
+            done = te or tr
+        t = info["truth"]
+        cls = ("absent" if not t["drone_present"] else "never" if not t["ever_confirmable"]
+               else "at_once" if at_once else "dwell")
+        rows.append(dict(episode_seed=int(spec.seed), condition=spec.condition, drone_present=bool(t["drone_present"]),
+                         obs_class=cls, correct=bool(info["events"]["correct"]), false_confirmations=false_n,
+                         steps=steps, steps_in_sector=in_sector, range_at_confirmation_m=rng_conf, ret=float(ret),
+                         threshold_A=env.A, seed=cfg.seed))
+    return rows
 
 
 def evaluate_parallel(kind: str, payload: dict, set_name: str, workers: int, condition: str = "train") -> dict:
@@ -107,6 +157,8 @@ def _write_result(name: str, res: dict, extra: dict) -> None:
 def cmd_train(a) -> None:
     from rl.agents.ppo_vec import VecPPOConfig, train_vec
     tag = a.tag or f"{a.arm}_s{a.seed}"
+    if a.teacher:
+        a.set = list(a.set or []) + [f"teacher_path={json.dumps(a.teacher)}"]
     over = _parse_set(a.set)
     cfg = VecPPOConfig(seed=a.seed, total_timesteps=a.steps, critic_variant=a.arm, log_dir=str(RUNS / tag),
                        save_path=str(RUNS / tag / "model.pt"), **over)
@@ -117,7 +169,13 @@ def cmd_train(a) -> None:
     print(f"{tag}: {out['global_step']} steps, {out['sps']:.0f} steps/s; last 300 training episodes: confirm "
           f"{sum(r['correct'] for r in drone) / max(1, len(drone)):.3f}, return "
           f"{sum(r['ep_return'] for r in tail) / max(1, len(tail)):.3f}", flush=True)
-    if a.eval:
+    if a.eval and cfg.actor_inputs != "student":
+        res = evaluate_parallel("teacher", dict(path=cfg.save_path, greedy=not a.stochastic, tag=tag, seed=a.seed,
+                                                bands="teacher"), a.eval, a.workers)
+        _write_result(f"{tag}_{a.eval}", res, dict(arm=f"teacher:{cfg.actor_inputs}", seed=a.seed, tag=tag,
+                                                    steps=out["global_step"], config_hash=out["config_hash"],
+                                                    config=vars(cfg), greedy=not a.stochastic, train_sps=out["sps"]))
+    elif a.eval:
         res = evaluate_parallel("model", dict(path=cfg.save_path, greedy=not a.stochastic, tag=tag, seed=a.seed),
                                 a.eval, a.workers)
         _write_result(f"{tag}_{a.eval}", res, dict(arm=a.arm, seed=a.seed, tag=tag, steps=out["global_step"],
@@ -161,6 +219,7 @@ def main(argv=None):
     t.add_argument("--seed", type=int, default=1)
     t.add_argument("--steps", type=int, default=2_000_000)
     t.add_argument("--tag")
+    t.add_argument("--teacher", help="path of a saved teacher model: teacher-guided PPO")
     t.add_argument("--set", nargs="*", help="VecPPOConfig overrides, KEY=VALUE")
     t.add_argument("--eval", default="dev", help="episode set to evaluate on after training ('' to skip)")
     t.add_argument("--stochastic", action="store_true")
