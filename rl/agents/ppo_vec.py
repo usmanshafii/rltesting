@@ -24,7 +24,7 @@ import csv
 import hashlib
 import json
 import time
-from dataclasses import asdict, dataclass, fields
+from dataclasses import asdict, dataclass, fields, replace
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -106,6 +106,9 @@ class VecPPOConfig:
     # that sees the privileged maps there (actor_inputs "teacher_filter1") turns away from clouds; with kl_mask_o
     # the term then counts where o = 1 or no drone is present, never on drones the student could not confirm.
     kl_mask_free: bool = False
+    # Scripted teachers only: the share of the teacher's probability spread evenly over all look targets (the rest is
+    # on its chosen target).
+    teacher_eps: float = 0.1
     log_dir: Optional[str] = None
     save_path: Optional[str] = None
     torch_num_threads: int = 1
@@ -114,7 +117,7 @@ class VecPPOConfig:
 
 
 _NEW_GUIDANCE_DEFAULTS = dict(kl_adapt="fade", tgrl_ref=None, tgrl_lr=1.0, tgrl_max=2.0, tgrl_window=1000,
-                              advisor_alpha=0.0, kl_mask_free=False)
+                              advisor_alpha=0.0, kl_mask_free=False, teacher_eps=0.1)
 
 
 def config_hash(cfg: VecPPOConfig) -> str:
@@ -424,7 +427,7 @@ def train_vec(cfg: VecPPOConfig) -> Dict[str, Any]:
             raise ValueError(f"scripted teachers: {tuple(SCRIPTED)}")
         if cfg.action_space != "target" or cfg.actor_inputs != "student":
             raise ValueError("a scripted teacher guides a student actor with look-target actions")
-        teacher, scripted = "scripted", SCRIPTED[cfg.teacher_path]
+        teacher, scripted = "scripted", replace(SCRIPTED[cfg.teacher_path], eps=float(cfg.teacher_eps))
     elif cfg.teacher_path is not None:
         teacher, t_cfg = load(cfg.teacher_path)
         teacher.eval()
