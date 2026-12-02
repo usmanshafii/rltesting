@@ -30,6 +30,17 @@ are in `params.json`, so M1 did not edit them) were tested by patching them in a
 
 Together: 1,830-1,890 steps/s under the same load. M1 then reruns `python -m rl.scripts.check wp1` on an idle laptop.
 
+**Applied 2026-12-02** in `rl/calib/sensor_model.py` and `rl/calib/score_model.py`; `params.json` and
+`join_sources.json` carry only the new file hashes (coefficients untouched, not refitted). Checked: over 300 episodes x
+42 sizes x 5 bands, d' differs by at most 4e-15 (relative) and Pd by 1.3e-15; 150 random-action episodes give
+bit-identical rewards and observations; `tests/rl/test_calib_speed.py` keeps both paths equal. On a 4-core cloud
+container the step loop went from 3,970 to 5,750 steps/s, and `check wp1` measured 5,190 (PASS). The laptop figure is
+still to be rerun by M1.
+
+Also 2026-12-02: `np.trapz` (removed in numpy 2) is replaced in `render/cameras.py` (a calibration source, hence its new
+hash), `tools/source_measurements.py` and three repo tests by `np.trapezoid` where available, else `np.trapz` (same
+rule). `tests/rl` passes on numpy 1.26.4 and on numpy 2.4.6.
+
 ## CR-M1-01: bump ENV_VERSION (needs approval: rl/contracts.py)
 
 `ENV_VERSION` is still `sky-env-0.1-stub-sensor`, but the environment changed (calibrated sensor model, exact

@@ -10,7 +10,7 @@ import math
 from statistics import NormalDist
 
 import numpy as np
-from scipy.special import expit, ndtri
+from scipy.special import ndtri
 from rl import contracts as C
 
 
@@ -22,7 +22,13 @@ def pd_from_dprime(band: str, dprime: float) -> float:
         raise ValueError("dprime must be finite and nonnegative")
     if d == 0:
         return 0.0
-    return float(expit(C.FROZEN["detector"]["logistic_a"] + C.FROZEN["detector"]["logistic_b"] * math.log(d)))
+    x = C.FROZEN["detector"]["logistic_a"] + C.FROZEN["detector"]["logistic_b"] * math.log(d)
+    # CR-M1-02 (speed): scalar logistic with math.exp instead of scipy expit (same value
+    # to ~1e-16); the two branches avoid overflow for large |x|.
+    if x >= 0:
+        return 1.0 / (1.0 + math.exp(-x))
+    e = math.exp(x)
+    return e / (1.0 + e)
 
 
 class GaussianScoreModel:

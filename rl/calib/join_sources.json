@@ -52,7 +52,7 @@
   },
   "cameras_method": {
    "path": "render/cameras.py",
-   "sha256": "dcf2feceed51ca5eaf7f254f5451a8b07fdebfdfc45c128a95dd3f18cb009cac",
+   "sha256": "2bc02ba3d8fb02abc455764abaf48b9cdb59903648deccc2bf8cdad171c69868",
    "hash_convention": "SHA-256, CRLF normalized to LF"
   },
   "overlay": {
