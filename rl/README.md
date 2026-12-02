@@ -45,6 +45,6 @@ Until M2-08 the sensor numbers are placeholders from `rl/env/stub_sensor.py` (gr
 | `calib/` | M2 | census join, d' fit, score model, clutter, calibrated sensor model |
 | `agents/` | M3 | PPO, actor and critic inputs, DAgger, shaping |
 | `baselines/` | M4 | random, raster scan, Bayesian search |
-| `evaluation/` | M4 | frozen episodes, evaluation, bootstrap, viewer |
+| `evaluation/` | M4 | frozen episodes, evaluation, bootstrap, viewer and demo simulator (`rl/DEMO.md`) |
 | `scripts/` | M4, M2 | checks, run matrix, merging, analysis |
 | `results/` | all | committed result summaries |
