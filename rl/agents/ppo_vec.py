@@ -65,6 +65,7 @@ class VecPPOConfig:
     update_epochs: int = 4
     num_minibatches: int = 8
     hidden_dim: int = 256
+    arch: str = "conv"                   # "mlp" or "conv" (per-cell scoring of look targets)
     action_space: str = "target"         # "slew": the environment's 11 actions; "target": look at (cell, zoom),
                                          # steered by the baselines' pointing tracker (see Controller)
     action_repeat: int = 1               # C: each decision is held for this many environment steps (temporal
@@ -128,21 +129,91 @@ def _mlp(n_in: int, n_out: int, hidden: int, out_std: float) -> nn.Sequential:
                          init(nn.Linear(hidden, n_out), out_std))
 
 
-class ScaledActorCritic(nn.Module):
-    """Separate actor and critic MLPs with a fixed input scale each (evidence / A)."""
+def _grid_and_scalar_index(layout: List[tuple[str, int]]) -> tuple[np.ndarray, np.ndarray]:
+    """Positions of the flattened input that are sky-grid maps (in blocks of one grid each) and that are scalars."""
+    n = int(np.prod(C.GRID_SHAPE))
+    grid, scal, pos = [], [], 0
+    for k, size in layout:
+        if size == n:
+            grid.extend(range(pos, pos + n))
+        elif k == "truth_vec":                         # one-hot drone cell (a map) and three flags
+            grid.extend(range(pos, pos + n))
+            scal.extend(range(pos + n, pos + size))
+        else:
+            scal.extend(range(pos, pos + size))
+        pos += size
+    return np.asarray(grid, dtype=np.int64), np.asarray(scal, dtype=np.int64)
 
-    def __init__(self, actor_scale: np.ndarray, critic_scale: np.ndarray, num_actions: int, hidden: int = 256):
+
+class _GridTrunk(nn.Module):
+    """Sky-grid maps as image channels, plus two position channels and the scalars broadcast to every cell; two 3x3
+    convolutions keep one feature vector per cell (the same weights for every cell, as a search rule should)."""
+
+    def __init__(self, n_maps: int, n_scalars: int, width: int):
         super().__init__()
-        self.register_buffer("actor_scale", torch.as_tensor(actor_scale, dtype=torch.float32))
-        self.register_buffer("critic_scale", torch.as_tensor(critic_scale, dtype=torch.float32))
-        self.actor_net = _mlp(len(actor_scale), num_actions, hidden, 0.01)
-        self.critic_net = _mlp(len(critic_scale), 1, hidden, 1.0)
+        H, W = C.GRID_SHAPE
+        rr, cc = np.meshgrid(np.linspace(0, 1, H), np.linspace(0, 1, W), indexing="ij")
+        self.register_buffer("pos", torch.as_tensor(np.stack([rr, cc]), dtype=torch.float32))
+        self.n_maps, self.n_scalars = n_maps, n_scalars
+        self.net = nn.Sequential(nn.Conv2d(n_maps + 2 + n_scalars, width, 3, padding=1), nn.ReLU(),
+                                 nn.Conv2d(width, width, 3, padding=1), nn.ReLU())
+
+    def forward(self, maps: torch.Tensor, scalars: torch.Tensor) -> torch.Tensor:
+        B = maps.shape[0]
+        H, W = C.GRID_SHAPE
+        x = [maps.reshape(B, self.n_maps, H, W), self.pos.expand(B, 2, H, W)]
+        if self.n_scalars:
+            x.append(scalars[:, :, None, None].expand(B, self.n_scalars, H, W))
+        return self.net(torch.cat(x, dim=1))
+
+
+class ScaledActorCritic(nn.Module):
+    """Separate actor and critic, each with a fixed input scale (evidence / A).
+
+    arch "mlp": two hidden layers. arch "conv" (look-target actions only): the actor scores every (zoom, cell) from a
+    per-cell convolutional trunk, so a rule learnt for one cell applies to all; the critic uses the same kind of trunk
+    over its maps (the student's and, for an asymmetric critic, the privileged ones) and a linear head.
+    """
+
+    def __init__(self, actor_layout: List[tuple[str, int]], critic_layout: List[tuple[str, int]], A: float,
+                 num_actions: int, hidden: int = 256, arch: str = "mlp"):
+        super().__init__()
+        self.arch = arch
+        a_scale, c_scale = _scale_vector(actor_layout, A), _scale_vector(critic_layout, A)
+        self.register_buffer("actor_scale", torch.as_tensor(a_scale, dtype=torch.float32))
+        self.register_buffer("critic_scale", torch.as_tensor(c_scale, dtype=torch.float32))
+        if arch == "mlp":
+            self.actor_net = _mlp(len(a_scale), num_actions, hidden, 0.01)
+            self.critic_net = _mlp(len(c_scale), 1, hidden, 1.0)
+        elif arch == "conv":
+            if num_actions != N_TARGETS:
+                raise ValueError("arch 'conv' scores look targets; use action_space 'target'")
+            n = int(np.prod(C.GRID_SHAPE))
+            width = 32
+            for side, layout in (("a", actor_layout), ("c", critic_layout)):
+                g, sc = _grid_and_scalar_index(layout)
+                self.register_buffer(f"{side}_grid", torch.as_tensor(g))
+                self.register_buffer(f"{side}_scal", torch.as_tensor(sc))
+                setattr(self, f"{side}_trunk", _GridTrunk(len(g) // n, len(sc), width))
+            self.actor_head = nn.Conv2d(width, C.N_ZOOM, 1)
+            nn.init.orthogonal_(self.actor_head.weight, 0.01)
+            nn.init.constant_(self.actor_head.bias, 0.0)
+            self.critic_head = nn.Sequential(nn.Flatten(), nn.Linear(width * n, hidden), nn.ReLU(), nn.Linear(hidden, 1))
+        else:
+            raise ValueError("arch must be 'mlp' or 'conv'")
 
     def actor(self, x: torch.Tensor) -> torch.Tensor:
-        return self.actor_net(x * self.actor_scale)
+        x = x * self.actor_scale
+        if self.arch == "mlp":
+            return self.actor_net(x)
+        f = self.a_trunk(x[:, self.a_grid], x[:, self.a_scal])
+        return self.actor_head(f).reshape(x.shape[0], -1)           # (zoom, row, col) order = decode_target
 
     def get_value(self, critic_x: torch.Tensor) -> torch.Tensor:
-        return self.critic_net(critic_x * self.critic_scale).squeeze(-1)
+        x = critic_x * self.critic_scale
+        if self.arch == "mlp":
+            return self.critic_net(x).squeeze(-1)
+        return self.critic_head(self.c_trunk(x[:, self.c_grid], x[:, self.c_scal])).squeeze(-1)
 
     def get_action_and_value(self, actor_x, critic_x, action=None):
         dist = torch.distributions.Categorical(logits=self.actor(actor_x))
@@ -282,10 +353,9 @@ def train_vec(cfg: VecPPOConfig) -> Dict[str, Any]:
         return torch.cat([x[0] for x in xs]), torch.cat([x[1] for x in xs])
 
     ax, cx = batch_inputs()
-    a_scale = _scale_vector(actor_layout(cfg.actor_inputs), A)
-    c_scale = _scale_vector(critic_layout(cfg.critic_variant), A)
-    assert len(a_scale) == ax.shape[1] and len(c_scale) == cx.shape[1], "input layout mismatch"
-    model = ScaledActorCritic(a_scale, c_scale, n_decisions(cfg.action_space), cfg.hidden_dim)
+    a_lay, c_lay = actor_layout(cfg.actor_inputs), critic_layout(cfg.critic_variant)
+    assert sum(n for _, n in a_lay) == ax.shape[1] and sum(n for _, n in c_lay) == cx.shape[1], "input layout mismatch"
+    model = ScaledActorCritic(a_lay, c_lay, A, n_decisions(cfg.action_space), cfg.hidden_dim, cfg.arch)
     ctrls = [Controller(cfg.action_space) for _ in range(N)]
     optimizer = optim.Adam(model.parameters(), lr=cfg.learning_rate, eps=1e-5)
 
@@ -408,16 +478,13 @@ def _write(path: Path, rows: List[Dict[str, Any]]) -> None:
 
 def save(model: ScaledActorCritic, cfg: VecPPOConfig, path: str) -> None:
     Path(path).parent.mkdir(parents=True, exist_ok=True)
-    torch.save(dict(state_dict=model.state_dict(), config=asdict(cfg), config_hash=config_hash(cfg),
-                    actor_dim=int(model.actor_scale.numel()), critic_dim=int(model.critic_scale.numel())), path)
+    torch.save(dict(state_dict=model.state_dict(), config=asdict(cfg), config_hash=config_hash(cfg)), path)
 
 
 def load(path: str) -> tuple[ScaledActorCritic, VecPPOConfig]:
     blob = torch.load(path, map_location="cpu", weights_only=False)
-    stored = dict(blob["config"])
-    stored.setdefault("action_space", "slew")          # models saved before the option existed
-    cfg = VecPPOConfig(**{k: v for k, v in stored.items() if k in {f.name for f in fields(VecPPOConfig)}})
-    model = ScaledActorCritic(np.ones(blob["actor_dim"], np.float32), np.ones(blob["critic_dim"], np.float32),
-                              n_decisions(cfg.action_space), cfg.hidden_dim)
+    cfg = VecPPOConfig(**{k: v for k, v in blob["config"].items() if k in {f.name for f in fields(VecPPOConfig)}})
+    model = ScaledActorCritic(actor_layout(cfg.actor_inputs), critic_layout(cfg.critic_variant), cfg.threshold_a,
+                              n_decisions(cfg.action_space), cfg.hidden_dim, cfg.arch)
     model.load_state_dict(blob["state_dict"])
     return model, cfg

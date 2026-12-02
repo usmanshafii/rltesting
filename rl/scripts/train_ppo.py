@@ -21,7 +21,6 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from multiprocessing import Pool
 from pathlib import Path
 
 EPISODE_SETS = {"dev": range(90_000, 90_300), "test": range(91_000, 92_000)}
@@ -48,6 +47,8 @@ def _episodes(name: str, condition: str = "train"):
 
 def _eval_chunk(args):
     kind, payload, seeds, condition = args
+    import torch
+    torch.set_num_threads(1)                        # one process per core
     from rl.evaluation.episodes import episode_set
     from rl.evaluation.evaluate import evaluate
     specs = episode_set("chunk", seeds, condition)
@@ -74,7 +75,8 @@ def evaluate_parallel(kind: str, payload: dict, set_name: str, workers: int, con
     from rl.evaluation.episodes import episode_set_hash
     seeds = list(EPISODE_SETS[set_name])
     chunks = [seeds[i::workers] for i in range(workers)]
-    with Pool(workers) as p:
+    import multiprocessing as mp
+    with mp.get_context("spawn").Pool(workers) as p:          # spawn: torch threads do not survive fork
         parts = p.map(_eval_chunk, [(kind, payload, c, condition) for c in chunks])
     by_seed = {r["episode_seed"]: r for part in parts for r in part}
     rows = [by_seed[s] for s in seeds]
