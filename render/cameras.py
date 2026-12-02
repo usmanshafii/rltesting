@@ -20,6 +20,9 @@ import math
 
 import numpy as np
 
+# np.trapz was removed in numpy 2 (renamed np.trapezoid in 2.0); same trapezoid rule in both.
+_trapz = getattr(np, "trapezoid", None) or np.trapz
+
 H_PLANCK, C_LIGHT, K_BOLTZ = 6.62607015e-34, 2.99792458e8, 1.380649e-23   # SI 2019 exact values
 
 
@@ -62,7 +65,7 @@ def photon_radiance(band_um, t_k: float, n: int = 400) -> float:
     """In-band photon radiance of a black body, photons s-1 m-2 sr-1 (Planck, per wavelength, integrated)."""
     lam = np.linspace(band_um[0], band_um[1], n) * 1e-6
     lp = 2.0 * C_LIGHT / lam ** 4 / np.expm1(H_PLANCK * C_LIGHT / (lam * K_BOLTZ * t_k))
-    return float(np.trapz(lp, lam))
+    return float(_trapz(lp, lam))
 
 
 def integration_ms(band_um, f_number: float, pitch_um: float, qe: float, capacity_e: float, well_fill: float,

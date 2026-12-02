@@ -13,7 +13,7 @@ from pathlib import Path
 
 import numpy as np
 from rl import contracts as C
-from rl.calib.fit_dprime import predict_dprime
+from rl.calib.fit_dprime import features, predict_dprime
 from rl.calib.score_model import GaussianScoreModel, pd_from_dprime
 from rl.calib.clutter import cloud_false_detection_factor, dwell_dprime
 
@@ -36,6 +36,8 @@ class CalibratedSensorModel:
             raise ValueError("frozen configuration differs from calibration; rebuild parameters")
         self.random_effects=bool(random_effects)
         self._row=None
+        self._lin=None
+        self._lin_key=None
         self._effects={b:0. for b in C.BANDS}
         self._plume_ratio=float(self.params["values"]["plume_to_stub_ratio_central"]["value"])
         self.verify_sources()
@@ -69,6 +71,15 @@ class CalibratedSensorModel:
         lo=self.params["values"]["plume_to_stub_ratio_lower"]["value"]
         hi=self.params["values"]["plume_to_stub_ratio_upper"]["value"]
         self._plume_ratio=float(rng.uniform(lo,hi))
+        # CR-M1-02 (speed, same results): features() is linear in log(size) once the
+        # episode's row is fixed, so log d' = a + b*log(max(size, 1)) per band, where
+        # a = features(size 1) @ coef and b = features(size e) @ coef - a.
+        self._lin_key=(bool(spec.is_day),bool(spec.cloudy))
+        self._lin={}
+        for b in C.BANDS:
+            coef=np.array(self.model["bands"][b]["coefficients"])
+            a=float(features(self._features(1.,spec)) @ coef)
+            self._lin[b]=(a,float(features(self._features(math.e,spec)) @ coef)-a)
 
     def _features(self,size_px,spec):
         # EpisodeSpec v0 has no aspect, visibility or power setting. Draw them
@@ -91,7 +102,11 @@ class CalibratedSensorModel:
         if size == 0:
             return 0.
         base="mwir" if band == "mwir_shared" else band
-        d=predict_dprime(self.model,base,self._features(size,spec))
+        if self._lin is not None and self._lin_key == (bool(spec.is_day),bool(spec.cloudy)):
+            a,b=self._lin[base]
+            d=math.exp(min(700.,max(-700.,a+b*math.log(max(size,1.)))))
+        else:
+            d=predict_dprime(self.model,base,self._features(size,spec))
         d*=math.exp(self._effects[base])*min(size,1.)**2
         if band == "mwir_shared":
             # Source gives a plume/stub contrast ratio, NOT plume/total. This

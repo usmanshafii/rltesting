@@ -13,6 +13,9 @@ import math
 import os
 
 import numpy as np
+
+# np.trapz was removed in numpy 2 (renamed np.trapezoid in 2.0); same trapezoid rule in both.
+_trapz = getattr(np, "trapezoid", None) or np.trapz
 import pytest
 
 from thermal import atmosphere_bands as ab
@@ -136,7 +139,7 @@ def test_single_scatter_sky_limits():
     assert float(a) == pytest.approx(float(b), rel=5e-3)
     # the phase function integrates to 4 pi
     c = np.linspace(-1, 1, 20001)
-    assert np.trapz(ab.hg_phase(c, g), c) * 2 * math.pi == pytest.approx(4 * math.pi, rel=1e-3)
+    assert _trapz(ab.hg_phase(c, g), c) * 2 * math.pi == pytest.approx(4 * math.pi, rel=1e-3)
 
 
 def test_e490_in_band_matches_register():
