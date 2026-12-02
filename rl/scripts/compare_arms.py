@@ -37,8 +37,10 @@ def measures(rows: list[dict]) -> dict:
     drone = [r for r in rows if _b(r["drone_present"])]
     free = [r for r in rows if not _b(r["drone_present"])]
     hours = sum(int(r["steps"]) for r in free) * STEP_H
+    conf = [r for r in drone if r["obs_class"] in ("dwell", "at_once")]
     return dict(ret=float(np.mean([float(r["ret"]) for r in rows])),
                 confirm=float(np.mean([_b(r["correct"]) for r in drone])),
+                confirm_c=float(np.mean([_b(r["correct"]) for r in conf])),
                 false_h=sum(int(r["false_confirmations"]) for r in free) / hours if hours else float("nan"))
 
 
@@ -49,6 +51,9 @@ def per_episode(rows: list[dict], what: str) -> np.ndarray:
         return np.array([float(r["ret"]) for r in rows])
     if what == "confirm":
         return np.array([float(_b(r["correct"])) for r in rows if _b(r["drone_present"])])
+    if what.startswith("slice:"):           # a fixed list of episode seeds
+        keep = set(int(x) for x in what[6:].split(","))
+        return np.array([float(_b(r["correct"])) for r in rows if int(r["episode_seed"]) in keep])
     free = [r for r in rows if not _b(r["drone_present"])]
     return np.array([int(r["false_confirmations"]) / (int(r["steps"]) * STEP_H) for r in free])
 
@@ -70,13 +75,31 @@ def main(argv=None) -> None:
     ap.add_argument("--pairs", nargs="*", default=["f_gated:f_symmetric", "g_priv:g_ctrl", "g_priv:f_symmetric"])
     a = ap.parse_args(argv)
     arms = load_arms(a.set)
-    print(f"| arm | seeds | return | confirm | false/h |\n|---|---|---|---|---|")
+    print(f"| arm | seeds | return | confirm | confirm, student-confirmable | false/h |\n|---|---|---|---|---|---|")
     for name, by_seed in sorted(arms.items()):
         ms = [measures(r) for r in by_seed.values()]
         def f(k):
             v = np.array([m[k] for m in ms])
             return f"{v.mean():.3f}" + (f" ± {v.std(ddof=1):.3f}" if len(v) > 1 else "")
-        print(f"| {name} | {len(ms)} | {f('ret')} | {f('confirm')} | {f('false_h')} |")
+        print(f"| {name} | {len(ms)} | {f('ret')} | {f('confirm')} | {f('confirm_c')} | {f('false_h')} |")
+    # The target slice: drones the student's cameras can confirm (photons present) that plain PPO misses in at least
+    # half its seeds; the privileged cameras' four-band Bayes search confirms most of them.
+    # Student-confirmable drones (photons in the deployed bands: the gate flag o was 1 at some step). The flag is
+    # recorded up to the episode's end, which depends on the policy, so the set is fixed as the union over all runs.
+    confirmable = sorted({int(r["episode_seed"]) for by_seed in arms.values() for rows in by_seed.values()
+                          for r in rows if r["obs_class"] in ("dwell", "at_once")})
+    hard = []
+    if "f_symmetric" in arms:
+        miss = defaultdict(list)
+        for rows in arms["f_symmetric"].values():
+            for r in rows:
+                if r["obs_class"] in ("dwell", "at_once"):
+                    miss[int(r["episode_seed"])].append(not _b(r["correct"]))
+        hard = sorted(k for k, v in miss.items() if np.mean(v) >= 0.5)
+        print(f"\nhard slice: {len(hard)} student-confirmable drones plain PPO misses in >= half its seeds")
+        for name, by_seed in sorted(arms.items()):
+            v = [per_episode(r, "slice:" + ",".join(map(str, hard))).mean() for r in by_seed.values()]
+            print(f"  {name:22s} {np.mean(v):.3f}")
     for pair in a.pairs:
         x, y = pair.split(":")
         if x not in arms or y not in arms:
@@ -85,11 +108,14 @@ def main(argv=None) -> None:
         if not seeds:
             continue
         print(f"\n{x} - {y}, paired over seeds {seeds}:")
-        for what in ("ret", "confirm", "false_h"):
+        whats = ["ret", "confirm", "slice:" + ",".join(map(str, confirmable)), "false_h"] + (["slice:" + ",".join(map(str, hard))] if hard else [])
+        for what in whats:
             res = two_level_bootstrap({s: (per_episode(arms[x][s], what), per_episode(arms[y][s], what))
                                        for s in seeds})
             lo, hi = res["ci95"]
-            print(f"  {what:8s} {res['mean']:+.4f}  95% CI [{lo:+.4f}, {hi:+.4f}]  seeds agree "
+            label = what if not what.startswith("slice:") else (
+                "confirm_c" if what == "slice:" + ",".join(map(str, confirmable)) else "hard")
+            print(f"  {label:9s} {res['mean']:+.4f}  95% CI [{lo:+.4f}, {hi:+.4f}]  seeds agree "
                   f"{res['seeds_agree']}/{res['n_seeds']}  {res['verdict']}")
 
 
