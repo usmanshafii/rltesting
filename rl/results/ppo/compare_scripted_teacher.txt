@@ -1,0 +1,34 @@
+g_psc - g_bsc, paired over seeds [2, 3, 4, 5, 6]:
+  ret       +0.0076  95% CI [-0.0387, +0.0583]  seeds agree 3/5  not shown
+  confirm   -0.0011  95% CI [-0.0158, +0.0114]  seeds agree 2/5  not shown
+  confirm_c -0.0017  95% CI [-0.0212, +0.0147]  seeds agree 2/5  not shown
+  false_h   -1.2571  95% CI [-2.4714, -0.1857]  seeds agree 4/5  shown
+  hard      +0.0090  95% CI [-0.0360, +0.0517]  seeds agree 3/5  not shown
+
+g_psc - f_symmetric, paired over seeds [2, 3, 4, 5, 6]:
+  ret       +0.0164  95% CI [-0.0214, +0.0548]  seeds agree 4/5  suggestive
+  confirm   -0.0044  95% CI [-0.0211, +0.0128]  seeds agree 3/5  not shown
+  confirm_c -0.0058  95% CI [-0.0256, +0.0157]  seeds agree 3/5  not shown
+  false_h   -4.3143  95% CI [-6.2286, -2.5857]  seeds agree 5/5  shown
+  hard      +0.0225  95% CI [-0.0427, +0.0854]  seeds agree 3/5  not shown
+
+g_psc - g_priv, paired over seeds [2, 3, 4, 5, 6]:
+  ret       -0.0079  95% CI [-0.0384, +0.0226]  seeds agree 3/5  not shown
+  confirm   -0.0186  95% CI [-0.0303, -0.0075]  seeds agree 5/5  shown
+  confirm_c -0.0215  95% CI [-0.0356, -0.0082]  seeds agree 5/5  shown
+  false_h   -4.5714  95% CI [-5.7286, -3.4996]  seeds agree 5/5  shown
+  hard      -0.0517  95% CI [-0.0944, -0.0067]  seeds agree 5/5  shown
+
+g_bsc - f_symmetric, paired over seeds [2, 3, 4, 5, 6]:
+  ret       +0.0088  95% CI [-0.0220, +0.0355]  seeds agree 3/5  not shown
+  confirm   -0.0033  95% CI [-0.0219, +0.0133]  seeds agree 3/5  not shown
+  confirm_c -0.0041  95% CI [-0.0270, +0.0174]  seeds agree 3/5  not shown
+  false_h   -3.0571  95% CI [-4.1714, -2.0286]  seeds agree 5/5  shown
+  hard      +0.0135  95% CI [-0.0472, +0.0719]  seeds agree 2/5  not shown
+
+g_priv - g_ctrlm, paired over seeds [2, 3, 4, 5, 6]:
+  ret       -0.0109  95% CI [-0.0316, +0.0088]  seeds agree 4/5  not shown
+  confirm   +0.0097  95% CI [+0.0014, +0.0183]  seeds agree 5/5  shown
+  confirm_c +0.0109  95% CI [+0.0010, +0.0215]  seeds agree 4/5  shown
+  false_h   +0.5857  95% CI [-0.6286, +1.7714]  seeds agree 3/5  suggestive
+  hard      +0.0449  95% CI [+0.0000, +0.0899]  seeds agree 5/5  suggestive

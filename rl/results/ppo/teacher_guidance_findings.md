@@ -39,4 +39,28 @@ return by 3M steps and were stopped. 1M-step dev sweep (seed 2):
 
 Guiding on drone-free episodes teaches the student the teacher's "stay wide" (no false alarms, but few confirmations):
 the teacher's zoom-in decision rests on the privileged maps, which the student cannot see (the imitation gap). The
-o-mask-only setting is being run for 5 seeds against its blind twin (arms g_psc, g_bsc).
+o-mask-only setting was run for 5 seeds against its blind twin (below).
+
+## Scripted teacher, gentle guidance: g_psc (privileged) vs g_bsc (blind twin), 5 seeds, test set
+
+KL weight 0.3 fading to 0 at half the run, eps 0.5, o-masked (guidance only on steps where the student could confirm
+the drone). Full output `compare_scripted_teacher.txt`.
+
+| arm | return | confirm | confirm_c | false/h | hard slice |
+|---|---|---|---|---|---|
+| f_symmetric (plain PPO) | 0.307 | 0.682 | 0.839 | 6.00 | 0.061 |
+| g_bsc (blind script teacher) | 0.316 | 0.679 | 0.835 | 2.94 | 0.074 |
+| **g_psc (privileged script teacher)** | 0.323 | 0.678 | 0.833 | **1.69** | 0.083 |
+| g_priv (RL privileged teacher) | 0.331 | 0.696 | 0.855 | 6.26 | 0.135 |
+
+- g_psc - g_bsc (privileged share): false/h -1.26 [-2.47, -0.19] 4/5 **shown**; return +0.008, confirm_c -0.002,
+  hard +0.009 (not shown).
+- g_psc - f_symmetric: false/h -4.31 [-6.23, -2.59] 5/5 shown (-72 %); confirm_c -0.006 (not shown); return +0.016
+  (suggestive).
+- g_psc - g_priv: false/h -4.57 shown, but confirm_c -0.022 and hard -0.052 shown worse.
+
+Reading: guidance from a search-and-zoom teacher teaches the student to stay at the wide field unless its own evidence
+is strong; this cuts false alarms by about 70 % at unchanged detection. The privileged cameras' share of that cut
+is 1.3 false alarms per hour (shown against the blind twin's student). The teacher's detection lead (0.92 vs 0.76 on the
+dev set) does not reach the student: the zoom-in decision rests on maps the student cannot see. On the drone-detection
+goal, g_priv (the RL privileged teacher) remains the best student; on false alarms, g_psc.
