@@ -1,0 +1,92 @@
+{
+ "arm": "raster",
+ "seed": null,
+ "tag": "raster",
+ "episode_set": "test",
+ "condition": "train",
+ "episode_set_hash": "7dd64a81b0594e029b29f08f93bfa669184d8401e4c5b8804f63f294724e865a",
+ "metrics": {
+  "n_episodes": 1000,
+  "n_present": 720,
+  "n_confirmable": 585,
+  "n_absent": 280,
+  "confirm_rate": 0.6055555555555555,
+  "confirm_rate_confirmable": 0.7452991452991453,
+  "range_at_confirmation_mean_m": 4728.771792488084,
+  "range_at_confirmation_median_m": 4757.707266055595,
+  "false_per_hour": 1.7857142857142858,
+  "false_per_hour_all": 1.2914558567028291,
+  "mean_return": 0.2228764846431597
+ },
+ "by_class": {
+  "absent": {
+   "n_episodes": 280,
+   "n_present": 0,
+   "n_confirmable": 0,
+   "n_absent": 280,
+   "confirm_rate": NaN,
+   "confirm_rate_confirmable": NaN,
+   "range_at_confirmation_mean_m": NaN,
+   "range_at_confirmation_median_m": NaN,
+   "false_per_hour": 1.7857142857142858,
+   "false_per_hour_all": 1.7857142857142858,
+   "mean_return": -1.0937857142857077
+  },
+  "never": {
+   "n_episodes": 135,
+   "n_present": 135,
+   "n_confirmable": 0,
+   "n_absent": 0,
+   "confirm_rate": 0.0,
+   "confirm_rate_confirmable": NaN,
+   "range_at_confirmation_mean_m": NaN,
+   "range_at_confirmation_median_m": NaN,
+   "false_per_hour": NaN,
+   "false_per_hour_all": 0.3326065264791751,
+   "mean_return": -0.4557296296296297
+  },
+  "dwell": {
+   "n_episodes": 585,
+   "n_present": 585,
+   "n_confirmable": 585,
+   "n_absent": 0,
+   "confirm_rate": 0.7452991452991453,
+   "confirm_rate_confirmable": 0.7452991452991453,
+   "range_at_confirmation_mean_m": 4728.771792488084,
+   "range_at_confirmation_median_m": 4757.707266055595,
+   "false_per_hour": NaN,
+   "false_per_hour_all": 0.5505878034605463,
+   "mean_return": 1.0096751874242016
+  },
+  "at_once": {
+   "n_episodes": 0,
+   "n_present": 0,
+   "n_confirmable": 0,
+   "n_absent": 0,
+   "confirm_rate": NaN,
+   "confirm_rate_confirmable": NaN,
+   "range_at_confirmation_mean_m": NaN,
+   "range_at_confirmation_median_m": NaN,
+   "false_per_hour": NaN,
+   "false_per_hour_all": NaN,
+   "mean_return": NaN
+  }
+ },
+ "leak_test": {
+  "status": "PASS",
+  "n_never": 135,
+  "confirmed": 0,
+  "rate": 0.0,
+  "rate_ci": [
+   0.0,
+   0.026955081583182855
+  ],
+  "predicted": 0.03889349321396962,
+  "predicted_ci": [
+   0.02534562966178333,
+   0.05687911728325712
+  ],
+  "false_per_step": 9.92063492063492e-05,
+  "mean_steps_in_sector": 399.8740740740741
+ }
+}
