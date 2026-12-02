@@ -19,8 +19,9 @@ Paired differences (95 % CI, seeds agreeing):
 - g_adv - f_symmetric: return +0.031 [+0.009, +0.053] 5/5 shown (as g_priv's own gain over plain PPO).
 
 Reading: neither an adaptive teacher weight nor an imitability weight improves on the fixed fading weight. The TGRL
-weight sat at its cap early (the guided student beats the early plain learner) and then fell to 0 in most seeds, so
-guidance lasted longer than g_priv's fade and cost return. The cloud-seeing RL teacher (teacher_f1_s101: test confirm
+weight sat at its cap (2) for the first 1.2-2.4M steps in every seed (the guided student beats the early plain
+learner), then fell in four seeds (to 0.0-1.6 by the end) and stayed at 2 in one, so guidance was stronger and lasted
+longer than g_priv's fade, and cost return. The cloud-seeing RL teacher (teacher_f1_s101: test confirm
 0.704, confirm_c 0.866, 3.4 false/h vs plain PPO 6.0) is a better teacher on false alarms, but its student (1 seed)
 did not inherit that.
 
