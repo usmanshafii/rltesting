@@ -36,6 +36,7 @@ import torch.optim as optim
 from rl import contracts as C
 from rl.agents.inputs import (
     CONFIRMABLE_KEY,
+    TRUTH_VEC_KEY,
     VARIANT_SPEC,
     actor_obs,
     build_critic_input,
@@ -82,6 +83,27 @@ class VecPPOConfig:
     kl_coef: float = 1.0
     kl_fade_frac: float = 0.5
     kl_mask_o: bool = True
+    # Adaptive teacher weight (TGRL, Shenfeld et al., ICML 2023: the teacher weight adapts against a teacher-free
+    # learner). kl_adapt "fade" is the fixed linear fade above; "tgrl" starts at kl_coef, ignores the fade and after
+    # every update moves kl(t) <- clip(kl(t) + tgrl_lr * d, 0, tgrl_max), where d is the mean return difference,
+    # guided student minus teacher-free learner, over the last tgrl_window training episodes the two played on the
+    # same episode seed. The teacher-free learner is a plain-PPO run of the same seed (its training log, tgrl_ref),
+    # so it saw the same episode stream; the reference costs no extra environment steps.
+    kl_adapt: str = "fade"
+    tgrl_ref: Optional[str] = None
+    tgrl_lr: float = 1.0
+    tgrl_max: float = 2.0
+    tgrl_window: int = 1000
+    # Per-state imitability weight (ADVISOR, Weihs et al., NeurIPS 2021): an auxiliary actor on the student's inputs
+    # is trained by imitation of the teacher alone; the guidance term on a step is weighted by
+    # exp(-advisor_alpha * KL(teacher || auxiliary)), so the student is pulled only where its own observation lets it
+    # reproduce the teacher's choice, and learns from reward alone where the choice rests on the privileged maps.
+    # 0 = off.
+    advisor_alpha: float = 0.0
+    # Also apply the guidance term on every step of drone-free episodes (ground truth, training only), where a teacher
+    # that sees the privileged maps there (actor_inputs "teacher_filter1") turns away from clouds; with kl_mask_o
+    # the term then counts where o = 1 or no drone is present, never on drones the student could not confirm.
+    kl_mask_free: bool = False
     log_dir: Optional[str] = None
     save_path: Optional[str] = None
     torch_num_threads: int = 1
@@ -89,10 +111,17 @@ class VecPPOConfig:
     threshold_a: float = float("nan")
 
 
+_NEW_GUIDANCE_DEFAULTS = dict(kl_adapt="fade", tgrl_ref=None, tgrl_lr=1.0, tgrl_max=2.0, tgrl_window=1000,
+                              advisor_alpha=0.0, kl_mask_free=False)
+
+
 def config_hash(cfg: VecPPOConfig) -> str:
     d = asdict(cfg)
     if d.get("teacher_path") is None:                    # hashes of unguided runs stay as they were
         for k in ("teacher_path", "kl_coef", "kl_fade_frac", "kl_mask_o"):
+            d.pop(k)
+    for k, default in _NEW_GUIDANCE_DEFAULTS.items():          # hashes of earlier guided runs stay as they were
+        if d.get(k) == default:
             d.pop(k)
     for k in ("log_dir", "save_path", "env_version", "threshold_a", "torch_num_threads"):
         d.pop(k)
@@ -327,7 +356,24 @@ def _needs_privileged(cfg: VecPPOConfig) -> bool:
 
 LOG_FIELDS = ("actor_inputs", "env_version", "episode_set_hash", "threshold_a", "config_hash", "seed",
               "critic_variant", "global_step", "episode", "episode_seed", "drone_present", "ever_confirmable",
-              "ep_return", "ep_length", "correct", "false_confirmations", "entropy", "value_loss", "kl", "sps")
+              "ep_return", "ep_length", "correct", "false_confirmations", "entropy", "value_loss", "kl", "sps",
+              "kl_weight", "advisor_w")
+
+
+def load_reference_returns(path: str) -> Dict[int, float]:
+    """episode_seed -> training return, from a ppovec_*.csv training log (the teacher-free learner for kl_adapt
+    'tgrl')."""
+    with open(path, encoding="utf-8") as fh:
+        return {int(r["episode_seed"]): float(r["ep_return"]) for r in csv.DictReader(fh)}
+
+
+def tgrl_step(kl: float, diffs: List[float], cfg: "VecPPOConfig") -> float:
+    """One TGRL update of the teacher weight: up when the guided student out-earns the teacher-free learner on the
+    same episodes, down when it falls behind."""
+    if not diffs:
+        return kl
+    d = float(np.mean(diffs[-cfg.tgrl_window:]))
+    return float(min(cfg.tgrl_max, max(0.0, kl + cfg.tgrl_lr * d)))
 
 
 def train_vec(cfg: VecPPOConfig) -> Dict[str, Any]:
@@ -378,6 +424,22 @@ def train_vec(cfg: VecPPOConfig) -> Dict[str, Any]:
             raise ValueError("teacher and student must share the action space and the decision interval")
         if cfg.actor_inputs != "student":
             raise ValueError("only a student actor is guided by a teacher")
+    if cfg.kl_adapt not in ("fade", "tgrl"):
+        raise ValueError("kl_adapt must be 'fade' or 'tgrl'")
+    ref_returns: Dict[int, float] = {}
+    pair_diffs: List[float] = []
+    kl_tgrl = cfg.kl_coef
+    if cfg.kl_adapt == "tgrl":
+        if teacher is None or not cfg.tgrl_ref:
+            raise ValueError("kl_adapt 'tgrl' needs a teacher and tgrl_ref (the teacher-free learner's training log)")
+        ref_returns = load_reference_returns(cfg.tgrl_ref)
+    aux = aux_opt = None
+    last_w = float("nan")
+    if cfg.advisor_alpha > 0.0:
+        if teacher is None:
+            raise ValueError("advisor_alpha needs a teacher")
+        aux = ScaledActorCritic(a_lay, a_lay, A, n_decisions(cfg.action_space), cfg.hidden_dim, cfg.arch)
+        aux_opt = optim.Adam(aux.parameters(), lr=cfg.learning_rate, eps=1e-5)
 
     def teacher_batch() -> tuple[torch.Tensor, torch.Tensor]:
         """(teacher log-probabilities, o) for the current observations of every environment."""
@@ -385,7 +447,10 @@ def train_vec(cfg: VecPPOConfig) -> Dict[str, Any]:
         for o, i in zip(obs, infos):
             p = privileged_from_info(i)
             xs.append(actor_input(t_cfg.actor_inputs, actor_obs(o), p))
-            os_.append(float(p[CONFIRMABLE_KEY][0]))
+            o_ = float(p[CONFIRMABLE_KEY][0])
+            if cfg.kl_mask_free:                                 # truth_vec flags: drone_present, in_sector, o
+                o_ = max(o_, 1.0 - float(p[TRUTH_VEC_KEY][-3]))
+            os_.append(o_)
         with torch.no_grad():
             lp = torch.log_softmax(teacher.actor(torch.cat(xs)), dim=-1)
         return lp, torch.as_tensor(os_, dtype=torch.float32)
@@ -406,7 +471,7 @@ def train_vec(cfg: VecPPOConfig) -> Dict[str, Any]:
     ep_len = np.zeros(N, dtype=int)
     ep_false = np.zeros(N, dtype=int)
     global_step = episodes = env_steps = 0           # global_step counts decisions, env_steps environment steps
-    last_ent = last_vl = last_kl = float("nan")
+    last_ent = last_vl = last_kl = last_klw = float("nan")
     t0 = time.perf_counter()
 
     for update in range(num_updates):
@@ -454,7 +519,9 @@ def train_vec(cfg: VecPPOConfig) -> Dict[str, Any]:
                         ever_confirmable=int(bool(truth["ever_confirmable"])), ep_return=float(ep_ret[e]),
                         ep_length=int(ep_len[e]), correct=int(bool(i["events"]["correct"])),
                         false_confirmations=int(ep_false[e]), entropy=last_ent, value_loss=last_vl, kl=last_kl,
-                        sps=env_steps / (time.perf_counter() - t0)))
+                        sps=env_steps / (time.perf_counter() - t0), kl_weight=last_klw, advisor_w=last_w))
+                    if ref_returns and ep_seed(e) in ref_returns:
+                        pair_diffs.append(float(ep_ret[e]) - ref_returns[ep_seed(e)])
                     episodes += 1
                     ep_ret[e], ep_len[e], ep_false[e] = 0.0, 0, 0
                     ep_counter[e] += 1
@@ -483,9 +550,14 @@ def train_vec(cfg: VecPPOConfig) -> Dict[str, Any]:
         kl_now = 0.0
         if teacher is not None:
             f_tlp = b_tlp.reshape(batch, -1)
-            f_w = b_o.reshape(-1) if cfg.kl_mask_o else torch.ones(batch)
-            fade = max(1.0, cfg.kl_fade_frac * num_updates)
-            kl_now = cfg.kl_coef * max(0.0, 1.0 - update / fade)
+            f_w = b_o.reshape(-1) if (cfg.kl_mask_o or cfg.kl_mask_free) else torch.ones(batch)
+            if cfg.kl_adapt == "tgrl":
+                kl_tgrl = tgrl_step(kl_tgrl, pair_diffs, cfg) if update > 0 else kl_tgrl
+                kl_now = kl_tgrl
+            else:
+                fade = max(1.0, cfg.kl_fade_frac * num_updates)
+                kl_now = cfg.kl_coef * max(0.0, 1.0 - update / fade)
+            last_klw = kl_now
         for _ in range(cfg.update_epochs):
             idx = np.random.permutation(batch)
             for s in range(0, batch, mb):
@@ -497,13 +569,31 @@ def train_vec(cfg: VecPPOConfig) -> Dict[str, Any]:
                 pg = torch.max(-a * ratio, -a * torch.clamp(ratio, 1 - cfg.clip_coef, 1 + cfg.clip_coef)).mean()
                 vl = 0.5 * ((nv - f_ret[j]) ** 2).mean()
                 loss = pg - cfg.ent_coef * ent.mean() + cfg.vf_coef * vl
+                if aux is not None:                                    # imitation-only auxiliary actor
+                    w0 = f_w[j]
+                    if float(w0.sum()) > 0:
+                        t_lp = f_tlp[j]
+                        x_lp = torch.log_softmax(aux.actor(f_ax[j]), dim=-1)
+                        kl_aux = (t_lp.exp() * (t_lp - x_lp)).sum(-1)
+                        aux_loss = (kl_aux * w0).sum() / w0.sum()
+                        aux_opt.zero_grad()
+                        aux_loss.backward()
+                        nn.utils.clip_grad_norm_(aux.parameters(), cfg.max_grad_norm)
+                        aux_opt.step()
                 if kl_now > 0.0:
                     w = f_w[j]
+                    n_w = w.sum()                    # steps under the o mask; the imitability weight is not renormalised
+                    if aux is not None and float(w.sum()) > 0:
+                        with torch.no_grad():
+                            x_lp = torch.log_softmax(aux.actor(f_ax[j]), dim=-1)
+                            imit = torch.exp(-cfg.advisor_alpha * (f_tlp[j].exp() * (f_tlp[j] - x_lp)).sum(-1))
+                        last_w = float(((imit * w).sum() / w.sum()).item())
+                        w = w * imit
                     if float(w.sum()) > 0:
                         s_lp = torch.log_softmax(model.actor(f_ax[j]), dim=-1)
                         t_lp = f_tlp[j]
                         kl = (t_lp.exp() * (t_lp - s_lp)).sum(-1)          # KL(teacher || student) per step
-                        loss = loss + kl_now * (kl * w).sum() / w.sum()
+                        loss = loss + kl_now * (kl * w).sum() / n_w
                         last_kl = float(((kl * w).sum() / w.sum()).item())
                 optimizer.zero_grad()
                 loss.backward()

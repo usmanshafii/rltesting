@@ -70,7 +70,7 @@ class PPOConfig:
 
 
 # The log schema: every row carries env version, episode-set hash, threshold A, config hash and seed (AGENTS.md 6).
-ACTOR_INPUTS = {"student": None, "teacher_gated": "gated", "teacher_ungated": "ungated"}
+ACTOR_INPUTS = {"student": None, "teacher_gated": "gated", "teacher_ungated": "ungated", "teacher_filter1": "filter1"}
 LOG_FIELDS = ("actor_inputs", "env_version", "episode_set_hash", "threshold_a", "config_hash", "seed", "critic_variant",
               "global_step", "episode", "ep_return", "ep_length", "correct", "false_confirmations",
               "false_conf_per_hour", "entropy", "value_loss")
