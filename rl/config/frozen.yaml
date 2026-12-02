@@ -31,7 +31,7 @@ episode:
   speed_mps_train: [39.0, 50.0]  # B: configs/render.yaml airspeed range 39-56; plan holds 50-56 out
   speed_mps_heldout: [50.0, 56.0]
   span_m: [2.0, 2.6]             # B: configs/train.yaml span_range_m
-  entry_range_m: [4000.0, 7000.0]  # P: tuned on day 8 so raster scan confirms 40-70 % (M1-09); census max 7.47 km
+  entry_range_m: [4000.0, 7000.0]  # C: M1-09 (2026-12-02), at A = 100 raster confirms 0.635 of 208 drones (seeds 80000-80299), inside 40-70 %; census max 7.47 km
   entry_elevation_deg: [5.5, 9.0]  # C: sets altitude; the drone then climbs through the sector as it closes
   lateral_offset_m: [-300.0, 300.0]  # C: around render/track_sequence.py's default 170 m
   weave_deg: [0.0, 15.0]         # C: around render/track_sequence.py's default 10 deg
@@ -47,7 +47,7 @@ detector:
   logistic_b: 1.3969             # B: same file, logistic b (half detection at d' = 42.6)
 
 confirmation:
-  threshold_A: 10.0              # P: fixed on day 8 at about 1 false confirmation per hour for raster scan (M1-09)
+  threshold_A: 100.0            # C: M1-09 (2026-12-02), raster scan's false confirmations 1.08/h (39 in 36.2 drone-free h, seeds 70000-72399); 90 -> 1.60/h, 110 -> 0.86/h
   pd_nominal: 0.2                # P: the design detection probability inside the log-likelihood ratio
   spread_rho: 0.5                # C: share of a cell's evidence passed to its neighbours each step (motion model)
   confirmable_K_steps: 10        # C: plan, a drone is confirmable if 10 steps of dwell could reach A
