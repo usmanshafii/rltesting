@@ -52,6 +52,9 @@ VARIANT_SPEC: Dict[str, tuple[bool, tuple[str, ...], bool]] = {
     "shuffled": (True, _GATED_KEYS, True),         # the same channels, from another episode
     "without_h": (False, _GATED_KEYS, True),
     "truth": (True, (TRUTH_VEC_KEY,), False),
+    # Teacher input only (not a critic arm): Filter 1 without Filter 2, so the teacher also sees the cooled-LWIR and
+    # plume-free MWIR maps on steps where no drone is confirmable, which is where it can learn to leave clouds.
+    "filter1": (True, _GATED_KEYS, False),
 }
 
 

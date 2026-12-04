@@ -1,0 +1,78 @@
+{
+ "arm": "bayes4",
+ "seed": null,
+ "tag": "bayes4",
+ "episode_set": "dev",
+ "condition": "train",
+ "episode_set_hash": "5a6cbfb0feeb4fa26a6df7afc0473f7f7a564ef5ccdca3534b032313cbaa0a45",
+ "metrics": {
+  "n_episodes": 300,
+  "n_present": 207,
+  "n_confirmable": 156,
+  "n_absent": 93,
+  "confirm_rate": 0.8309178743961353,
+  "confirm_rate_confirmable": 0.9807692307692307,
+  "range_at_confirmation_mean_m": 5101.581670101812,
+  "range_at_confirmation_median_m": 5018.121580522811,
+  "false_per_hour": 0.0,
+  "false_per_hour_all": 0.0,
+  "mean_return": 0.6004808942354042
+ },
+ "by_class": {
+  "absent": {
+   "n_episodes": 93,
+   "n_present": 0,
+   "n_confirmable": 0,
+   "n_absent": 93,
+   "confirm_rate": NaN,
+   "confirm_rate_confirmable": NaN,
+   "range_at_confirmation_mean_m": NaN,
+   "range_at_confirmation_median_m": NaN,
+   "false_per_hour": 0.0,
+   "false_per_hour_all": 0.0,
+   "mean_return": -1.2658333333333245
+  },
+  "never": {
+   "n_episodes": 51,
+   "n_present": 51,
+   "n_confirmable": 0,
+   "n_absent": 0,
+   "confirm_rate": 0.37254901960784315,
+   "confirm_rate_confirmable": NaN,
+   "range_at_confirmation_mean_m": 4821.047559195691,
+   "range_at_confirmation_median_m": 5010.633646414779,
+   "false_per_hour": NaN,
+   "false_per_hour_all": 0.0,
+   "mean_return": 0.29072305619610816
+  },
+  "dwell": {
+   "n_episodes": 156,
+   "n_present": 156,
+   "n_confirmable": 156,
+   "n_absent": 0,
+   "confirm_rate": 0.9807692307692307,
+   "confirm_rate_confirmable": 0.9807692307692307,
+   "range_at_confirmation_mean_m": 5136.419239430023,
+   "range_at_confirmation_median_m": 5063.094972616981,
+   "false_per_hour": NaN,
+   "false_per_hour_all": 0.0,
+   "mean_return": 1.814358284644993
+  },
+  "at_once": {
+   "n_episodes": 0,
+   "n_present": 0,
+   "n_confirmable": 0,
+   "n_absent": 0,
+   "confirm_rate": NaN,
+   "confirm_rate_confirmable": NaN,
+   "range_at_confirmation_mean_m": NaN,
+   "range_at_confirmation_median_m": NaN,
+   "false_per_hour": NaN,
+   "false_per_hour_all": NaN,
+   "mean_return": NaN
+  }
+ },
+ "leak_test": {
+  "status": "n/a"
+ }
+}

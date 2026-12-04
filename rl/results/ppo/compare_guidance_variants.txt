@@ -1,0 +1,53 @@
+| arm | seeds | return | confirm | confirm, student-confirmable | false/h |
+|---|---|---|---|---|---|
+| bayes2 | 1 | 0.106 | 0.679 | 0.830 | 13.071 |
+| bayes4 | 1 | 0.648 | 0.821 | 0.960 | 0.000 |
+| f_gated | 5 | 0.340 ± 0.018 | 0.678 ± 0.017 | 0.832 ± 0.020 | 4.543 ± 1.300 |
+| f_symmetric | 5 | 0.307 ± 0.020 | 0.682 ± 0.013 | 0.839 ± 0.016 | 6.000 ± 1.611 |
+| g_adv | 5 | 0.338 ± 0.009 | 0.693 ± 0.005 | 0.851 ± 0.006 | 5.843 ± 0.710 |
+| g_ctrl | 5 | 0.307 ± 0.018 | 0.665 ± 0.006 | 0.818 ± 0.007 | 4.586 ± 0.621 |
+| g_ctrlm | 5 | 0.342 ± 0.011 | 0.687 ± 0.003 | 0.844 ± 0.005 | 5.671 ± 0.983 |
+| g_priv | 5 | 0.331 ± 0.007 | 0.696 ± 0.005 | 0.855 ± 0.007 | 6.257 ± 0.715 |
+| g_rej | 1 | 0.319 | 0.683 | 0.839 | 6.071 |
+| g_tgrl | 5 | 0.306 ± 0.012 | 0.695 ± 0.004 | 0.854 ± 0.005 | 5.786 ± 0.653 |
+| gc_priv | 5 | 0.335 ± 0.010 | 0.693 ± 0.005 | 0.851 ± 0.006 | 5.871 ± 0.733 |
+| random | 1 | -0.180 | 0.483 | 0.595 | 0.071 |
+| raster | 1 | 0.223 | 0.606 | 0.745 | 1.786 |
+| teacher_f1 | 1 | 0.382 | 0.704 | 0.866 | 3.357 |
+
+hard slice: 89 student-confirmable drones plain PPO misses in >= half its seeds
+
+g_tgrl - g_priv, paired over seeds [2, 3, 4, 5, 6]:
+  ret       -0.0252  95% CI [-0.0427, -0.0074]  seeds agree 5/5  shown
+  confirm   -0.0014  95% CI [-0.0106, +0.0075]  seeds agree 2/5  not shown
+  confirm_c +0.0000  95% CI [-0.0116, +0.0106]  seeds agree 3/5  not shown
+  false_h   -0.4714  95% CI [-1.3286, +0.4000]  seeds agree 4/5  not shown
+  hard      -0.0135  95% CI [-0.0562, +0.0292]  seeds agree 3/5  not shown
+
+g_adv - g_priv, paired over seeds [2, 3, 4, 5, 6]:
+  ret       +0.0066  95% CI [-0.0113, +0.0253]  seeds agree 3/5  not shown
+  confirm   -0.0031  95% CI [-0.0128, +0.0064]  seeds agree 3/5  not shown
+  confirm_c -0.0031  95% CI [-0.0147, +0.0082]  seeds agree 3/5  not shown
+  false_h   -0.4143  95% CI [-1.5286, +0.7429]  seeds agree 3/5  not shown
+  hard      -0.0292  95% CI [-0.0764, +0.0180]  seeds agree 4/5  not shown
+
+g_tgrl - f_symmetric, paired over seeds [2, 3, 4, 5, 6]:
+  ret       -0.0009  95% CI [-0.0261, +0.0252]  seeds agree 3/5  not shown
+  confirm   +0.0128  95% CI [-0.0003, +0.0264]  seeds agree 4/5  suggestive
+  confirm_c +0.0157  95% CI [-0.0003, +0.0325]  seeds agree 4/5  suggestive
+  false_h   -0.2143  95% CI [-1.9000, +1.6289]  seeds agree 2/5  not shown
+  hard      +0.0607  95% CI [+0.0000, +0.1236]  seeds agree 4/5  suggestive
+
+g_adv - f_symmetric, paired over seeds [2, 3, 4, 5, 6]:
+  ret       +0.0308  95% CI [+0.0086, +0.0533]  seeds agree 5/5  shown
+  confirm   +0.0111  95% CI [-0.0044, +0.0256]  seeds agree 4/5  suggestive
+  confirm_c +0.0126  95% CI [-0.0062, +0.0308]  seeds agree 4/5  suggestive
+  false_h   -0.1571  95% CI [-1.5571, +1.3857]  seeds agree 3/5  not shown
+  hard      +0.0449  95% CI [-0.0247, +0.1101]  seeds agree 4/5  suggestive
+
+g_priv - g_ctrlm, paired over seeds [2, 3, 4, 5, 6]:
+  ret       -0.0109  95% CI [-0.0316, +0.0088]  seeds agree 4/5  not shown
+  confirm   +0.0097  95% CI [+0.0014, +0.0183]  seeds agree 5/5  shown
+  confirm_c +0.0109  95% CI [+0.0010, +0.0215]  seeds agree 4/5  shown
+  false_h   +0.5857  95% CI [-0.6286, +1.7714]  seeds agree 3/5  suggestive
+  hard      +0.0449  95% CI [+0.0000, +0.0899]  seeds agree 5/5  suggestive

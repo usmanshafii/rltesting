@@ -1,13 +1,13 @@
 {
  "meta": {
   "name": "invariants",
-  "when": "2026-11-19 02:04",
+  "when": "2026-12-02 19:51",
   "env_version": "sky-env-0.1-stub-sensor",
   "interface_version": "interface-v0-draft",
-  "frozen_sha256": "014dc8bdcb226a66ea388e15ca71ab6eb325d9194cf56e3f8375df02b7e11818",
-  "python": "3.11.9",
-  "machine": "",
-  "cores": 24
+  "frozen_sha256": "00a0a2370794dd0cc617890baa10c1734ceddf63f3f07dc2abdf64f48cd58189",
+  "python": "3.11.18",
+  "machine": "x86_64",
+  "cores": 4
  },
  "rows": [
   {
